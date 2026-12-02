@@ -374,7 +374,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(share);
     } catch (error: any) {
       console.error("Error creating share:", error);
-      if (error?.code === "23505") {
+      // drizzle-orm >= 0.44 wraps driver errors in DrizzleQueryError; the pg code is on .cause.
+      if ((error?.code ?? error?.cause?.code) === "23505") {
         return res.status(400).json({ error: "This email has already been invited" });
       }
       res.status(400).json({ error: "Failed to create share" });
