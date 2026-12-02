@@ -1,3 +1,4 @@
+import { safeError } from "../utils/safe-error.js";
 import cron, { type ScheduledTask } from "node-cron";
 import { storage } from "../storage.js";
 import { tankFarmScraper } from "./tankfarm-scraper.js";
@@ -48,7 +49,7 @@ export class TaskScheduler {
     // This runs after a short delay to let the server fully start
     setTimeout(() => {
       this.runCatchUpScrapes().catch(err => {
-        console.error("[SCHEDULER] Error in catch-up scrapes:", err);
+        console.error("[SCHEDULER] Error in catch-up scrapes:", safeError(err));
       });
     }, 5000); // 5 second delay before starting catch-up
   }
@@ -138,7 +139,7 @@ export class TaskScheduler {
         console.log(`[SCHEDULER] User ${schedule.userId}: ${schedule.frequency} at ${schedule.nextRunTime.toISOString()} (${schedule.window} + ${schedule.offsetMinutes}min)`);
       }
     } catch (error) {
-      console.error("[Scheduler] Error loading user schedules:", error);
+      console.error("[Scheduler] Error loading user schedules:", safeError(error));
       this.userSchedules = [];
     }
   }
@@ -155,14 +156,14 @@ export class TaskScheduler {
       try {
         await this.runCatchUpScrapes();
       } catch (err) {
-        console.error("[SCHEDULER] Error in periodic catch-up:", err);
+        console.error("[SCHEDULER] Error in periodic catch-up:", safeError(err));
       }
       
       // Then check for users due at their scheduled time
       try {
         await this.checkAndRunDueUsers();
       } catch (err) {
-        console.error("[SCHEDULER] Error in due-user check:", err);
+        console.error("[SCHEDULER] Error in due-user check:", safeError(err));
       }
 
       // Staleness watchdog: alert once if no new reading has saved in >48h
@@ -170,7 +171,7 @@ export class TaskScheduler {
       try {
         await this.checkStaleness();
       } catch (err) {
-        console.error("[SCHEDULER] Error in staleness check:", err);
+        console.error("[SCHEDULER] Error in staleness check:", safeError(err));
       }
 
       // Dead-man's-switch heartbeat: ping an external monitor at the end of every
@@ -252,7 +253,7 @@ export class TaskScheduler {
           // Longer delay between scrapes to let browser stabilize (2 seconds)
           await new Promise(resolve => setTimeout(resolve, 2000));
         } catch (error) {
-          console.error(`[Scheduler] Error scraping for user ${schedule.userId}:`, error);
+          console.error(`[Scheduler] Error scraping for user ${schedule.userId}:`, safeError(error));
           // Wait longer after errors (3 seconds)
           await new Promise(resolve => setTimeout(resolve, 3000));
         }
@@ -359,7 +360,7 @@ export class TaskScheduler {
         // Delay between catch-up scrapes (2 seconds)
         await new Promise(resolve => setTimeout(resolve, 2000));
       } catch (error) {
-        console.error(`[SCHEDULER] Error in catch-up scrape for user ${schedule.userId}:`, error);
+        console.error(`[SCHEDULER] Error in catch-up scrape for user ${schedule.userId}:`, safeError(error));
         
         // Wait longer after errors to allow browser recovery
         await new Promise(resolve => setTimeout(resolve, 3000));
@@ -581,7 +582,7 @@ export class TaskScheduler {
         }
       }
       
-      console.error(`[Scheduler] User ${userId}: Error in scrape task:`, error);
+      console.error(`[Scheduler] User ${userId}: Error in scrape task:`, safeError(error));
       
       // The forceReset is now guarded by the scrapeInProgress lock in TankFarmScraper
       // It will only reset if no other scrape is in progress
@@ -639,7 +640,7 @@ export class TaskScheduler {
         await storage.updateSettings(settings.id, userId, { lowAlertSentAt: null });
       }
     } catch (err) {
-      console.error(`[Scheduler] Low-level alert check failed for user ${userId}:`, err);
+      console.error(`[Scheduler] Low-level alert check failed for user ${userId}:`, safeError(err));
     }
   }
 
@@ -650,7 +651,7 @@ export class TaskScheduler {
     const cronExpression = "0 14 * * 1";
     const task = cron.schedule(cronExpression, async () => {
       await this.runWeeklyEmails().catch((err) =>
-        console.error("[SCHEDULER] Weekly email run failed:", err)
+        console.error("[SCHEDULER] Weekly email run failed:", safeError(err))
       );
     });
     this.cronTasks.set("weekly-email", task);
@@ -686,7 +687,7 @@ export class TaskScheduler {
           sent++;
         }
       } catch (err) {
-        console.error(`[SCHEDULER] Weekly email failed for user ${settings.userId}:`, err);
+        console.error(`[SCHEDULER] Weekly email failed for user ${settings.userId}:`, safeError(err));
       }
     }
 
@@ -751,7 +752,7 @@ export class TaskScheduler {
           );
         }
       } catch (err) {
-        console.error(`[SCHEDULER] Staleness check failed for user ${settings.userId}:`, err);
+        console.error(`[SCHEDULER] Staleness check failed for user ${settings.userId}:`, safeError(err));
       }
     }
   }
