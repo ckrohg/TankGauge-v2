@@ -7,6 +7,7 @@ import { taskScheduler } from "./services/scheduler.js";
 import { sendWeeklyUpdate, sendStalenessAlert } from "./services/email.js";
 import { calculateConsumptionAnalytics, calculateMonthlyStats, calculateDailyConsumption, calculateDailyConsumptionFilled, calculateLast28DaysStats, calculateWeeklyConsumption } from "./utils/cost-calculator.js";
 import { insertSettingsSchema, insertTankShareSchema } from "./schema.js";
+import { safeError } from "./utils/safe-error.js";
 
 // Resolve the effective data owner: the user's own ID, or the shared owner's ID
 // if the user has no own settings but is shared on someone's tank.
@@ -40,7 +41,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json(userSettings);
     } catch (error) {
-      console.error("Error fetching settings:", error);
+      console.error("Error fetching settings:", safeError(error));
       res.status(500).json({ error: "Failed to fetch settings" });
     }
   });
@@ -65,7 +66,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json(updated);
     } catch (error) {
-      console.error("Error updating settings:", error);
+      console.error("Error updating settings:", safeError(error));
       res.status(400).json({ error: "Failed to update settings" });
     }
   });
@@ -88,7 +89,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.json({ ok: true });
     } catch (error) {
-      console.error("Error sending test digest:", error);
+      console.error("Error sending test digest:", safeError(error));
       res.status(500).json({ error: "Failed to send test digest" });
     }
   });
@@ -124,7 +125,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.json({ ok: true, ageHours });
     } catch (error) {
-      console.error("Error sending test staleness alert:", error);
+      console.error("Error sending test staleness alert:", safeError(error));
       res.status(500).json({ error: "Failed to send test staleness alert" });
     }
   });
@@ -147,7 +148,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const readings = await storage.getTankReadings(userId, options);
       res.json(readings);
     } catch (error) {
-      console.error("Error fetching readings:", error);
+      console.error("Error fetching readings:", safeError(error));
       res.status(500).json({ error: "Failed to fetch readings" });
     }
   });
@@ -158,7 +159,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const reading = await storage.getLatestTankReading(userId);
       res.json(reading || null);
     } catch (error) {
-      console.error("Error fetching latest reading:", error);
+      console.error("Error fetching latest reading:", safeError(error));
       res.status(500).json({ error: "Failed to fetch latest reading" });
     }
   });
@@ -169,7 +170,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const maxGallons = await storage.getMaxRecordedGallons(userId);
       res.json({ maxGallons });
     } catch (error) {
-      console.error("Error fetching max gallons:", error);
+      console.error("Error fetching max gallons:", safeError(error));
       res.status(500).json({ error: "Failed to fetch max gallons" });
     }
   });
@@ -188,7 +189,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const result = await storage.getDeliveries(userId, options);
       res.json(result);
     } catch (error) {
-      console.error("Error fetching deliveries:", error);
+      console.error("Error fetching deliveries:", safeError(error));
       res.status(500).json({ error: "Failed to fetch deliveries" });
     }
   });
@@ -199,7 +200,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const delivery = await storage.getLatestDelivery(userId);
       res.json(delivery || null);
     } catch (error) {
-      console.error("Error fetching latest delivery:", error);
+      console.error("Error fetching latest delivery:", safeError(error));
       res.status(500).json({ error: "Failed to fetch latest delivery" });
     }
   });
@@ -218,7 +219,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const result = await storage.getPayments(userId, options);
       res.json(result);
     } catch (error) {
-      console.error("Error fetching payments:", error);
+      console.error("Error fetching payments:", safeError(error));
       res.status(500).json({ error: "Failed to fetch payments" });
     }
   });
@@ -251,7 +252,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         refillEstimate: null,
       });
     } catch (error) {
-      console.error("Error calculating analytics:", error);
+      console.error("Error calculating analytics:", safeError(error));
       res.status(500).json({ error: "Failed to calculate analytics" });
     }
   });
@@ -272,7 +273,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json(calculateMonthlyStats(readings, deliveryList));
     } catch (error) {
-      console.error("Error calculating monthly stats:", error);
+      console.error("Error calculating monthly stats:", safeError(error));
       res.status(500).json({ error: "Failed to calculate monthly stats" });
     }
   });
@@ -293,7 +294,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json(calculateDailyConsumptionFilled(readings, deliveryList));
     } catch (error) {
-      console.error("Error calculating daily consumption:", error);
+      console.error("Error calculating daily consumption:", safeError(error));
       res.status(500).json({ error: "Failed to calculate daily consumption" });
     }
   });
@@ -308,7 +309,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json(calculateLast28DaysStats(readings, deliveryList));
     } catch (error) {
-      console.error("Error calculating last 28 days stats:", error);
+      console.error("Error calculating last 28 days stats:", safeError(error));
       res.status(500).json({ error: "Failed to calculate last 28 days stats" });
     }
   });
@@ -329,7 +330,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json(calculateWeeklyConsumption(readings, deliveryList));
     } catch (error) {
-      console.error("Error calculating weekly consumption:", error);
+      console.error("Error calculating weekly consumption:", safeError(error));
       res.status(500).json({ error: "Failed to calculate weekly consumption" });
     }
   });
@@ -342,7 +343,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sharedWithMe = await storage.getTankSharesForUser(userId);
       res.json({ ownShares, sharedWithMe });
     } catch (error) {
-      console.error("Error fetching shares:", error);
+      console.error("Error fetching shares:", safeError(error));
       res.status(500).json({ error: "Failed to fetch shares" });
     }
   });
@@ -373,7 +374,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json(share);
     } catch (error: any) {
-      console.error("Error creating share:", error);
+      console.error("Error creating share:", safeError(error));
       // drizzle-orm >= 0.44 wraps driver errors in DrizzleQueryError; the pg code is on .cause.
       if ((error?.code ?? error?.cause?.code) === "23505") {
         return res.status(400).json({ error: "This email has already been invited" });
@@ -391,7 +392,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.json({ success: true });
     } catch (error) {
-      console.error("Error revoking share:", error);
+      console.error("Error revoking share:", safeError(error));
       res.status(500).json({ error: "Failed to revoke share" });
     }
   });
@@ -404,7 +405,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       await taskScheduler.runScrapeTask(userId);
       res.json({ success: true, message: "Scrape completed successfully" });
     } catch (error: any) {
-      console.error("Error running scrape task:", error);
+      console.error("Error running scrape task:", safeError(error));
 
       let errorMessage = "Failed to refresh tank data. Please try again.";
       if (error?.message?.includes("browser")) {
