@@ -114,6 +114,26 @@ describe("cost calculator consumption and refill maths", { concurrency: false },
     ], [delivery("date-only", "2024-01-02T00:00:00Z", 100, "4.00")]), []);
   });
 
+  // Codex review round 2.
+  test("a weekly cadence with a partial rise places the delivery where the level rose", () => {
+    // 100 -> 100 (before the Jan 2 delivery) -> 140 a week later: 100 + 100 - 140 = 60 used, all after the refill.
+    assert.deepEqual(costCalculator!.calculateDailyConsumption([
+      reading("jan1-evening", "2024-01-01T21:00:00Z", 100, "2.00"),
+      reading("jan2-morning", "2024-01-02T09:00:00Z", 100, "2.00"),
+      reading("jan9", "2024-01-09T09:00:00Z", 140, "3.00"),
+    ], [delivery("date-only", "2024-01-02T00:00:00Z", 100, "4.00")]).map((d) => [d.date, d.gallonsUsed]), [
+      ["2024-01-09", 60],
+    ]);
+  });
+
+  test("a date range that ends before the refill shows up adds no phantom usage", () => {
+    // Only the readings up to Jan 2 morning are passed (an endDate filter), but every delivery is.
+    assert.deepEqual(costCalculator!.calculateDailyConsumption([
+      reading("jan1-evening", "2024-01-01T21:00:00Z", 100, "2.00"),
+      reading("jan2-morning", "2024-01-02T09:00:00Z", 100, "2.00"),
+    ], [delivery("date-only", "2024-01-02T00:00:00Z", 100, "4.00")]), []);
+  });
+
   test("missing market prices cost zero without discarding consumed gallons", () => {
     assert.deepEqual(costCalculator!.calculateDailyConsumption([
       reading("initial", "2024-01-01T12:00:00Z", 100, null),
