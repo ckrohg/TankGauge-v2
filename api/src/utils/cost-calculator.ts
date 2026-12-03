@@ -229,6 +229,45 @@ function calculateConsumptionCost(
  * When a delivery is added, the price is blended with existing tank contents to calculate a new weighted average.
  * All consumption is priced at this blended rate until the next delivery changes the mix.
  */
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** When the gauge actually measured: Tankfarm's own timestamp when known, else when we scraped it. */
+const measuredAt = (r: TankReading): number => new Date(r.tankfarmLastUpdate ?? r.scrapedAt).getTime();
+
+/**
+ * Gallons of deliveries the readings never saw, keyed by the index i of the interval
+ * (sortedReadings[i-1] -> sortedReadings[i]) they belong to.
+ *
+ * Delivery times are imprecise (some are date-only, i.e. midnight UTC) and readings are scraped hours
+ * after they are measured, so a delivery's timestamp alone cannot place it. A delivery the readings
+ * DID see shows up as a rise; that is the normal case, and adding its gallons too would count the
+ * refill as usage. So a delivery counts only when no consecutive pair of readings from a day before
+ * it to three days after it rises by at least half the delivered amount; then its gallons go to the
+ * interval that contains it by measurement time.
+ */
+function unseenDeliveryGallons(sortedReadings: TankReading[], deliveries: Delivery[]): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const d of deliveries) {
+    const at = new Date(d.deliveryDate).getTime();
+    const gallons = parseFloat(d.amountGallons);
+    if (!(gallons > 0)) continue;
+    let seen = false;
+    for (let i = 1; i < sortedReadings.length && !seen; i++) {
+      const t = measuredAt(sortedReadings[i]);
+      if (t < at - DAY_MS || measuredAt(sortedReadings[i - 1]) > at + 3 * DAY_MS) continue;
+      const rise = parseFloat(sortedReadings[i].remainingGallons) - parseFloat(sortedReadings[i - 1].remainingGallons);
+      if (rise >= gallons / 2) seen = true;
+    }
+    if (seen) continue;
+    for (let i = 1; i < sortedReadings.length; i++) {
+      if (measuredAt(sortedReadings[i - 1]) < at && at <= measuredAt(sortedReadings[i])) {
+        out.set(i, (out.get(i) ?? 0) + gallons);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 export function calculateDailyConsumption(
   readings: TankReading[],
   deliveries: Delivery[]
@@ -240,24 +279,18 @@ export function calculateDailyConsumption(
   );
 
   const dailyData: DailyConsumption[] = [];
+  const unseenByInterval = unseenDeliveryGallons(sortedReadings, deliveries);
 
   for (let i = 1; i < sortedReadings.length; i++) {
     const current = sortedReadings[i];
     const previous = sortedReadings[i - 1];
 
-    // Gallons delivered after the previous reading and up to this one were in the tank too. Leaving
-    // them out reported only the net drop, so 100 gal, +100 delivered, then 90 gal counted 10 gallons
-    // used instead of 110. When a reading lands right after the refill, that interval nets to ~0.
-    const prevAt = new Date(previous.scrapedAt).getTime();
-    const currAt = new Date(current.scrapedAt).getTime();
-    const deliveredBetween = deliveries
-      .filter((d) => {
-        const at = new Date(d.deliveryDate).getTime();
-        return at > prevAt && at <= currAt;
-      })
-      .reduce((sum, d) => sum + parseFloat(d.amountGallons), 0);
+    // A delivery the readings never saw (no rise around it) was in the tank between these two
+    // readings: 100 gal, +100 delivered, then 90 gal is 110 gallons used, not the net 10.
     const gallonsUsed =
-      parseFloat(previous.remainingGallons) + deliveredBetween - parseFloat(current.remainingGallons);
+      parseFloat(previous.remainingGallons) +
+      (unseenByInterval.get(i) ?? 0) -
+      parseFloat(current.remainingGallons);
 
     // Only include if consumption is positive
     if (gallonsUsed > 0) {

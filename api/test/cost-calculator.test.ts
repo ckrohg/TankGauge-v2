@@ -97,6 +97,23 @@ describe("cost calculator consumption and refill maths", { concurrency: false },
     ]);
   });
 
+  // Codex review: a refill the readings DID see must not also be added as usage.
+  test("a refill seen as a rise is not counted as usage, even if its record predates the reading", () => {
+    assert.deepEqual(costCalculator!.calculateDailyConsumption([
+      reading("measured-before-delivery", "2024-01-01T12:00:00Z", 100, "2.00"),
+      reading("scraped-after-delivery", "2024-01-02T12:00:00Z", 100, "2.00"),
+      reading("shows-refill", "2024-01-03T12:00:00Z", 200, "3.00"),
+    ], [delivery("between", "2024-01-02T06:00:00Z", 100, "4.00")]), []);
+  });
+
+  test("a date-only delivery (midnight UTC) seen as a later rise adds no phantom usage", () => {
+    assert.deepEqual(costCalculator!.calculateDailyConsumption([
+      reading("evening-before", "2024-01-01T21:00:00Z", 100, "2.00"),
+      reading("morning-pre-refill", "2024-01-02T09:00:00Z", 100, "2.00"),
+      reading("after-afternoon-refill", "2024-01-02T21:00:00Z", 200, "3.00"),
+    ], [delivery("date-only", "2024-01-02T00:00:00Z", 100, "4.00")]), []);
+  });
+
   test("missing market prices cost zero without discarding consumed gallons", () => {
     assert.deepEqual(costCalculator!.calculateDailyConsumption([
       reading("initial", "2024-01-01T12:00:00Z", 100, null),
