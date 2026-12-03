@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, type TestContext } from "node:test";
-import { costCalculator, costKnownBug, costTest as test } from "./cost-module.ts";
+import { costCalculator, costTest as test } from "./cost-module.ts";
 import { delivery, reading } from "./fixtures.ts";
 
 function assertClose(actual: number, expected: number): void {
@@ -86,9 +86,9 @@ describe("cost calculator consumption and refill maths", { concurrency: false },
     assert.deepEqual(actual, [{ date: "2024-01-03", gallonsUsed: 20, cost: 60, pricePerGallon: 3 }]);
   });
 
-  // 100 gal, +100 delivered, ends at 90: 110 gallons were used. The calculator reports the net
-  // drop (10 gal, $30) and loses the delivered gallons that were burned before the next reading.
-  costKnownBug("a delivery between two readings is not added to the gallons used", () => {
+  // 100 gal, +100 delivered, ends at 90: 110 gallons were used (it used to report the net drop:
+  // 10 gal, $30).
+  test("a delivery between two readings is added to the gallons used", () => {
     assert.deepEqual(costCalculator!.calculateDailyConsumption([
       reading("initial", "2024-01-01T12:00:00Z", 100, "2.00"),
       reading("latest", "2024-01-03T12:00:00Z", 90, "8.00"),

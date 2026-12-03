@@ -245,9 +245,21 @@ export function calculateDailyConsumption(
     const current = sortedReadings[i];
     const previous = sortedReadings[i - 1];
 
-    const gallonsUsed = parseFloat(previous.remainingGallons) - parseFloat(current.remainingGallons);
-    
-    // Only include if consumption is positive (ignore deliveries)
+    // Gallons delivered after the previous reading and up to this one were in the tank too. Leaving
+    // them out reported only the net drop, so 100 gal, +100 delivered, then 90 gal counted 10 gallons
+    // used instead of 110. When a reading lands right after the refill, that interval nets to ~0.
+    const prevAt = new Date(previous.scrapedAt).getTime();
+    const currAt = new Date(current.scrapedAt).getTime();
+    const deliveredBetween = deliveries
+      .filter((d) => {
+        const at = new Date(d.deliveryDate).getTime();
+        return at > prevAt && at <= currAt;
+      })
+      .reduce((sum, d) => sum + parseFloat(d.amountGallons), 0);
+    const gallonsUsed =
+      parseFloat(previous.remainingGallons) + deliveredBetween - parseFloat(current.remainingGallons);
+
+    // Only include if consumption is positive
     if (gallonsUsed > 0) {
       // Calculate cost of actual fuel consumed using FIFO
       const { totalCost, avgPricePerGallon } = calculateConsumptionCost(
