@@ -9,7 +9,8 @@
       "codex/**": false,
       "fix/**": false,
       "verify/**": false,
-      "rebase/**": false
+      "rebase/**": false,
+      "night/**": false
     }
   }
 }
