@@ -229,6 +229,50 @@ function calculateConsumptionCost(
  * When a delivery is added, the price is blended with existing tank contents to calculate a new weighted average.
  * All consumption is priced at this blended rate until the next delivery changes the mix.
  */
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** When the gauge actually measured: Tankfarm's own timestamp when known, else when we scraped it. */
+const measuredAt = (r: TankReading): number => new Date(r.tankfarmLastUpdate ?? r.scrapedAt).getTime();
+
+/**
+ * Delivered gallons to add to each interval i (sortedReadings[i-1] -> sortedReadings[i]).
+ *
+ * The net drop between two readings misses a delivery made between them (100 gal, +100 delivered,
+ * then 90 gal is 110 gallons used, not 10). But delivery times are imprecise (some records are
+ * date-only, midnight UTC) and readings are measured hours before they are scraped, so a delivery is
+ * placed by where the readings show it, starting from the first reading at or after it:
+ *  1. if that interval rose (by at least 10% of the delivery), the delivery is there;
+ *  2. else if the next interval rose and the delivery may really have been later than recorded
+ *     (that first reading came within two days of it), it is there;
+ *  3. else, if a later reading exists, the readings never saw it: it is in the first interval;
+ *  4. else (that interval is the last one visible, so a rise could still come in readings not
+ *     passed in) it is counted only if its time is exact and that reading came 12 h or more after it.
+ * An interval holding a seen refill nets to ~0 and is skipped by the caller, as before.
+ */
+function deliveredGallonsByInterval(sortedReadings: TankReading[], deliveries: Delivery[]): Map<number, number> {
+  const out = new Map<number, number>();
+  const gallonsAt = (i: number) => parseFloat(sortedReadings[i].remainingGallons);
+  for (const d of deliveries) {
+    const date = new Date(d.deliveryDate);
+    const at = date.getTime();
+    const gallons = parseFloat(d.amountGallons);
+    if (!(gallons > 0)) continue;
+    const dateOnly = date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0 && date.getUTCMilliseconds() === 0;
+    let k = -1;
+    for (let i = 1; i < sortedReadings.length; i++) {
+      if (measuredAt(sortedReadings[i]) >= at && measuredAt(sortedReadings[i - 1]) < at) { k = i; break; }
+    }
+    if (k < 0) continue; // before the first reading or after the last: nothing to place it in
+    const rose = (i: number) => i < sortedReadings.length && gallonsAt(i) - gallonsAt(i - 1) >= gallons * 0.1;
+    let into: number | null;
+    if (rose(k)) into = k;
+    else if (rose(k + 1) && measuredAt(sortedReadings[k]) - at < 2 * DAY_MS) into = k + 1;
+    else if (k + 1 < sortedReadings.length) into = k;
+    else into = !dateOnly && measuredAt(sortedReadings[k]) - at >= DAY_MS / 2 ? k : null;
+    if (into !== null) out.set(into, (out.get(into) ?? 0) + gallons);
+  }
+  return out;
+}
+
 export function calculateDailyConsumption(
   readings: TankReading[],
   deliveries: Delivery[]
@@ -240,14 +284,19 @@ export function calculateDailyConsumption(
   );
 
   const dailyData: DailyConsumption[] = [];
+  const deliveredByInterval = deliveredGallonsByInterval(sortedReadings, deliveries);
 
   for (let i = 1; i < sortedReadings.length; i++) {
     const current = sortedReadings[i];
     const previous = sortedReadings[i - 1];
 
-    const gallonsUsed = parseFloat(previous.remainingGallons) - parseFloat(current.remainingGallons);
-    
-    // Only include if consumption is positive (ignore deliveries)
+    // Gallons delivered in this interval were in the tank too (see deliveredGallonsByInterval).
+    const gallonsUsed =
+      parseFloat(previous.remainingGallons) +
+      (deliveredByInterval.get(i) ?? 0) -
+      parseFloat(current.remainingGallons);
+
+    // Only include if consumption is positive
     if (gallonsUsed > 0) {
       // Calculate cost of actual fuel consumed using FIFO
       const { totalCost, avgPricePerGallon } = calculateConsumptionCost(
