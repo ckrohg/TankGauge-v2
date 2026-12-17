@@ -1,3 +1,4 @@
+import { dedupeDeliveries } from "./utils/deliveries.js";
 import { db } from "./db.js";
 import { eq, desc, and, gte, lte, or, ne } from "drizzle-orm";
 import {
@@ -134,12 +135,15 @@ export class DbStorage {
     if (options?.startDate) conditions.push(gte(deliveries.deliveryDate, options.startDate));
     if (options?.endDate) conditions.push(lte(deliveries.deliveryDate, options.endDate));
 
-    return await db
+    // The same delivery is stored twice for 3 deliveries (two scrape passes); count each once everywhere this is
+    // read (delivery list, cost maths, weekly email). The limit applies after de-duplication.
+    const rows = await db
       .select()
       .from(deliveries)
       .where(and(...conditions))
       .orderBy(desc(deliveries.deliveryDate))
-      .limit(options?.limit || 1000);
+      .limit(2 * (options?.limit || 1000));
+    return dedupeDeliveries(rows).slice(0, options?.limit || 1000);
   }
 
   async getLatestDelivery(userId: string): Promise<Delivery | undefined> {

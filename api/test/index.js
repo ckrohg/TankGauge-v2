@@ -3,3 +3,4 @@
 import "./cost-calculator.test.ts";
 import "./cost-calculator-stats.test.ts";
 import "./schedule-helpers.test.ts";
+import "./deliveries.test.ts";
